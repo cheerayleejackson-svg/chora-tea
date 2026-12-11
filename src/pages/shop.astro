@@ -3,33 +3,81 @@ import Base from '../layouts/Base.astro'
 import TeaCard from '../components/TeaCard.astro'
 import { teas } from '../data/teas'
 import { shopGroups } from '../data/navigation'
+const varieties = shopGroups.find(group => group.key === 'variety')!.options
 ---
 <Base title="Find a Tea — Chora Tea">
-  <header class="shop-intro"><h1>Find your kind of tea.</h1><p>Explore by variety, brewing method, or packaging.</p></header>
+  <header class="shop-intro"><h1>Find your kind of tea.</h1><p>A familiar favorite or something unexpected.<br />Explore the collection, one blend at a time.</p></header>
   <form class="tea-filters" role="search" aria-label="Find a tea">
-    <label>Search teas<input type="search" name="query" placeholder="Name or flavor" /></label>
-    {shopGroups.map(group => <label>{group.label}<select name={group.key}><option value="">All</option>{group.options.map(option => <option value={option.value}>{option.label}</option>)}</select></label>)}
-    <button type="reset">Clear filters</button>
+    <label class="sr-only" for="tea-query">Search teas by name or flavor</label>
+    <div class="search-box">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+      <input id="tea-query" type="search" name="query" placeholder="Search a tea or flavor…" aria-describedby="search-hint" />
+      <button class="search-submit" type="submit">Search</button>
+    </div>
+    <p id="search-hint" class="search-hint">Try “rose”, “pear”, or “oolong”.</p>
+    <fieldset class="variety-picker">
+      <legend>Explore by tea type</legend>
+      <div class="variety-options">
+        {[{ value: '', label: 'All teas' }, ...varieties].map(option => <label class="variety-option"><input type="radio" name="variety" value={option.value} checked={option.value === ''} /><span>{option.label}</span></label>)}
+      </div>
+    </fieldset>
+    <details class="more-filters">
+      <summary>More filters <span id="extra-filter-count"></span><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary>
+      <div class="extra-fields">
+        {shopGroups.filter(group => group.key !== 'variety').map(group => <label>{group.label}<select name={group.key}><option value="">All</option>{group.options.map(option => <option value={option.value}>{option.label}</option>)}</select></label>)}
+      </div>
+      <p class="availability-note">Brewing and packaging details are still being added. These filters show confirmed matches only.</p>
+    </details>
+    <div class="selection-summary" hidden><div id="active-filters" aria-label="Selected filters"></div><button class="reset-filters" type="reset">Clear all</button></div>
   </form>
-  <p class="availability-note">Brewing and packaging details are still being added. Filtered results include only confirmed matches.</p>
-  <p id="results-count" role="status" aria-live="polite">{teas.length} teas</p>
-  <div class="empty-results" id="empty-results" hidden><h2>No confirmed matches yet.</h2><p>Try another selection or clear the filters. Packaging and cold-brew availability are coming soon.</p><button id="empty-reset" type="button">Show all teas</button></div>
-  <div class="grid">{teas.map(tea => <div class="tea-cell" data-id={tea.id}><TeaCard tea={tea} /></div>)}</div>
+  <div class="results-heading"><h2>The tea collection</h2><p id="results-count" role="status" aria-live="polite">{teas.length} teas</p></div>
+  <div class="empty-results" id="empty-results" hidden><h2>No teas found this time.</h2><p>Try a broader search or remove a filter. Packaging and cold-brew details are still being added.</p><button id="empty-reset" type="button">Explore all teas</button></div>
+  <div class="grid tea-results">{teas.map(tea => <div class="tea-cell" data-id={tea.id}><TeaCard tea={tea} /></div>)}</div>
   <noscript><p>Interactive filters require JavaScript. You can browse all teas below.</p></noscript>
 </Base>
 <script>
   import { teas } from '../data/teas'
   import { shopGroups } from '../data/navigation'
   import { matchesTea } from '../lib/tea-filters'
+  import { activeFilters } from '../lib/filter-summary'
   const form = document.querySelector<HTMLFormElement>('.tea-filters')!
-  const fields = Object.fromEntries(['query', 'variety', 'brew', 'packaging'].map(key => [key, form.elements.namedItem(key) as HTMLInputElement | HTMLSelectElement]))
+  const fields = Object.fromEntries(['query', 'variety', 'brew', 'packaging'].map(key => [key, form.elements.namedItem(key) as HTMLInputElement | HTMLSelectElement | RadioNodeList]))
+  const queryInput = document.querySelector<HTMLInputElement>('#tea-query')!
+  const summary = document.querySelector<HTMLElement>('.selection-summary')!
+  const chips = document.querySelector<HTMLElement>('#active-filters')!
+  const extraFilters = document.querySelector<HTMLDetailsElement>('.more-filters')!
+  const setFilter = (key: string, value: string) => {
+    if (key === 'variety') {
+      form.querySelectorAll<HTMLInputElement>('input[name="variety"]').forEach(radio => { radio.checked = radio.value === value })
+    } else fields[key].value = value
+  }
   const cells = [...document.querySelectorAll<HTMLElement>('.tea-cell')]
   const apply = (writeUrl = true) => {
     const filters = { query: fields.query.value, variety: fields.variety.value, brew: fields.brew.value, packaging: fields.packaging.value }
     let count = 0
     cells.forEach(cell => { const tea = teas.find(tea => tea.id === cell.dataset.id)!; cell.hidden = !matchesTea(tea, filters); if (!cell.hidden) count++ })
-    document.getElementById('results-count')!.textContent = `${count} ${count === 1 ? 'tea' : 'teas'}`
+    const selections = activeFilters(filters)
+    document.getElementById('results-count')!.textContent = `${count} ${count === 1 ? 'tea' : 'teas'}${selections.length ? ` of ${teas.length}` : ''}`
     document.getElementById('empty-results')!.hidden = count !== 0
+    summary.hidden = selections.length === 0
+    chips.replaceChildren(...selections.map(selection => {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'filter-chip'
+      button.textContent = selection.label
+      button.setAttribute('aria-label', `Remove ${selection.label}`)
+      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      icon.setAttribute('viewBox', '0 0 16 16')
+      icon.setAttribute('aria-hidden', 'true')
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+      path.setAttribute('d', 'm4 4 8 8M4 12l8-8')
+      icon.append(path)
+      button.append(icon)
+      button.addEventListener('click', () => { setFilter(selection.key, ''); apply(); queryInput.focus() })
+      return button
+    }))
+    const extraCount = Number(Boolean(filters.brew)) + Number(Boolean(filters.packaging))
+    document.getElementById('extra-filter-count')!.textContent = extraCount ? `(${extraCount})` : ''
     if (writeUrl) {
       const url = new URL(location.href)
       Object.entries(filters).forEach(([key, value]) => value ? url.searchParams.set(key, value) : url.searchParams.delete(key))
@@ -39,28 +87,73 @@ import { shopGroups } from '../data/navigation'
   const restore = () => {
     const params = new URLSearchParams(location.search)
     fields.query.value = params.get('query') ?? ''
-    shopGroups.forEach(group => { const value = params.get(group.key) ?? ''; fields[group.key].value = group.options.some(option => option.value === value) ? value : '' })
+    shopGroups.forEach(group => { const value = params.get(group.key) ?? ''; setFilter(group.key, group.options.some(option => option.value === value) ? value : '') })
+    extraFilters.open = Boolean(fields.brew.value || fields.packaging.value)
     apply(false)
   }
   form.addEventListener('input', () => apply())
   form.addEventListener('submit', event => { event.preventDefault(); apply() })
-  form.addEventListener('reset', () => { Object.values(fields).forEach(field => { field.value = '' }); apply() })
+  form.addEventListener('reset', event => { event.preventDefault(); Object.keys(fields).forEach(key => setFilter(key, '')); apply(); queryInput.focus() })
   document.getElementById('empty-reset')!.addEventListener('click', () => form.reset())
   window.addEventListener('popstate', restore)
   restore()
 </script>
 <style>
-  .shop-intro { padding:44px 0 24px; }
-  h1 { font-size:clamp(38px,5vw,62px); margin:0 0 18px; }
-  .shop-intro p, .availability-note { color:var(--ink-soft); }
-  .tea-filters { display:grid; grid-template-columns:1.4fr 1fr 1fr 1fr auto; gap:16px; align-items:end; border-bottom:1px solid var(--line); padding-bottom:24px; }
-  .tea-filters label { font-size:13px; margin:0; }
-  .tea-filters input, select { width:100%; min-width:0; height:46px; padding:10px; margin-top:8px; background:var(--paper-2); color:var(--ink); border:1px solid var(--line); border-radius:5px; font:inherit; font-size:15px; }
-  button { min-height:46px; padding:10px 16px; border:1px solid var(--line); background:var(--paper-2); color:var(--ink); border-radius:5px; cursor:pointer; }
-  .availability-note { font-size:13px; max-width:75ch; }
-  #results-count { margin:24px 0; }
-  .empty-results { padding:36px; background:var(--paper-2); }
-  .tea-cell[hidden], .empty-results[hidden] { display:none; }
-  @media(max-width:900px) { .tea-filters { grid-template-columns:1fr 1fr; } }
-  @media(max-width:420px) { .tea-filters { grid-template-columns:1fr; } }
+  .shop-intro { padding:56px 0 30px; text-align:center; }
+  h1 { font-size:clamp(36px,5vw,62px); margin:0 0 18px; text-wrap:balance; }
+  .shop-intro p { margin:0; font-size:17px; line-height:1.7; }
+  .shop-intro p, .availability-note, .search-hint { color:var(--ink-soft); }
+  .tea-filters { border-bottom:1px solid var(--line); padding-bottom:26px; }
+  .search-box { display:flex; align-items:center; gap:14px; max-width:760px; margin:auto; padding:8px 8px 8px 22px; border:1px solid var(--line); background:var(--paper-2); border-radius:12px; }
+  .search-box > svg { flex-shrink:0; color:var(--seal); }
+  .search-box:focus-within { border-color:var(--seal); }
+  .search-box input { flex:1; width:100%; min-width:0; margin:0; padding:12px 0; border:0; border-radius:0; font:inherit; font-size:17px; background:transparent; color:var(--ink); }
+  .search-box input::placeholder { color:var(--ink-soft); opacity:1; }
+  button { min-height:44px; padding:10px 18px; font:inherit; font-size:14px; border:1px solid var(--line); background:var(--paper-2); color:var(--ink); border-radius:6px; cursor:pointer; }
+  .search-submit, #empty-reset { background:var(--button-bg); color:var(--on-seal); border-color:var(--button-bg); }
+  .search-submit:hover, #empty-reset:hover { background:var(--button-hover); }
+  .search-hint { text-align:center; margin:10px 0 30px; font-size:13px; }
+  .variety-picker { border:0; padding:0; margin:0; min-width:0; }
+  .variety-picker legend { width:100%; text-align:center; margin-bottom:12px; font-size:13px; color:var(--ink-soft); }
+  .variety-options { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
+  .tea-filters .variety-option { position:relative; margin:0; cursor:pointer; font-size:14px; font-weight:500; }
+  .variety-option input { position:absolute; opacity:0; width:1px; height:1px; margin:0; padding:0; }
+  .variety-option span { display:flex; align-items:center; min-height:44px; padding:9px 20px; border:1px solid var(--line); border-radius:999px; }
+  .variety-option:hover span { border-color:var(--seal); }
+  .variety-option input:checked + span { background:var(--button-bg); border-color:var(--button-bg); color:var(--on-seal); }
+  .variety-option input:focus-visible + span { outline:3px solid var(--seal); outline-offset:3px; }
+  .more-filters { margin-top:20px; }
+  .more-filters summary { display:flex; align-items:center; justify-content:center; gap:8px; width:fit-content; min-height:44px; margin:auto; padding:8px 16px; cursor:pointer; font-size:14px; list-style:none; }
+  .more-filters summary::-webkit-details-marker { display:none; }
+  .more-filters[open] summary svg { transform:rotate(180deg); }
+  .extra-fields { display:grid; grid-template-columns:1fr 1fr; gap:20px; max-width:640px; margin:16px auto 0; }
+  .extra-fields label { margin:0; font-size:13px; }
+  .extra-fields select { display:block; width:100%; height:46px; margin-top:8px; padding:10px; font:inherit; font-size:15px; border:1px solid var(--line); border-radius:6px; background:var(--paper-2); color:var(--ink); }
+  .availability-note { font-size:13px; max-width:640px; margin:14px auto; }
+  .selection-summary { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:12px; margin-top:20px; }
+  #active-filters { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; min-width:0; }
+  #active-filters :global(.filter-chip) { display:inline-flex; align-items:center; gap:8px; max-width:100%; overflow-wrap:anywhere; min-height:44px; padding:8px 12px; font:inherit; font-size:13px; border:1px solid var(--line); border-radius:6px; color:var(--ink); background:var(--paper-2); cursor:pointer; text-align:left; }
+  #active-filters :global(svg) { width:14px; height:14px; flex-shrink:0; fill:none; stroke:currentColor; stroke-width:1.5; }
+  .reset-filters { background:none; border-color:transparent; text-decoration:underline; text-underline-offset:4px; }
+  .results-heading { display:flex; justify-content:space-between; align-items:baseline; gap:16px; padding:34px 0 26px; }
+  .results-heading h2 { font-size:28px; margin:0; }
+  #results-count { margin:0; color:var(--ink-soft); font-size:14px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .tea-results { row-gap:52px; padding-bottom:30px; }
+  .empty-results { padding:54px 24px; text-align:center; background:var(--paper-2); border-radius:12px; }
+  .empty-results h2 { font-size:30px; margin:0 0 16px; }
+  .empty-results p { max-width:48ch; margin:0 auto 24px; color:var(--ink-soft); }
+  .tea-cell[hidden], .empty-results[hidden], .selection-summary[hidden] { display:none; }
+  @media(max-width:520px) {
+    .shop-intro { padding:34px 0 24px; }
+    .shop-intro p { font-size:15px; }
+    .search-box { gap:8px; padding-left:12px; }
+    .search-box > svg { width:20px; }
+    .search-box input { font-size:16px; }
+    .search-submit { padding:10px 12px; }
+    .variety-options { gap:8px; }
+    .variety-option span { padding:9px 15px; }
+    .extra-fields { grid-template-columns:1fr; gap:16px; }
+    .results-heading { padding:28px 0 22px; }
+    .results-heading h2 { font-size:24px; }
+  }
 </style>

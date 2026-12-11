@@ -1,0 +1,102 @@
+---
+import { teas, categoryLabels } from '../data/teas'
+const base = import.meta.env.BASE_URL
+const galleryTeas = teas.slice(0, 5)
+---
+<aside class="tea-gallery" aria-label="Discover our teas" aria-roledescription="carousel">
+  <div class="gallery-slides" id="tea-gallery-slides">
+    {galleryTeas.map((tea, index) => (
+      <a class:list={['tea-portrait', { 'is-current': index === 0 }]}
+        href={`${base}tea/${tea.id}`} aria-hidden={index !== 0 ? 'true' : undefined} inert={index !== 0}>
+        <img src={`${base}${tea.photo}`} alt="" width="320" height="320" decoding="async" />
+        <div class="portrait-caption">
+          <span class="tea-category">{categoryLabels[tea.category]}</span>
+          <span class="tea-name">{tea.name}</span>
+          <span class="tea-discover">Discover this blend <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></span>
+        </div>
+      </a>
+    ))}
+  </div>
+  <div class="gallery-controls" hidden>
+    <button class="gallery-previous" type="button" aria-label="Previous tea" aria-controls="tea-gallery-slides"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6" /></svg></button>
+    <span class="gallery-count" aria-live="off"><span class="current-number">1</span> / {galleryTeas.length}</span>
+    <button class="gallery-next" type="button" aria-label="Next tea" aria-controls="tea-gallery-slides"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></button>
+    <button class="gallery-toggle" type="button" aria-controls="tea-gallery-slides" aria-label="Pause tea gallery">Pause</button>
+  </div>
+  <span class="sr-only gallery-announcement" aria-live="polite"></span>
+</aside>
+<script>
+  const gallery = document.querySelector<HTMLElement>('.tea-gallery')!
+  const slides = [...gallery.querySelectorAll<HTMLAnchorElement>('.tea-portrait')]
+  const toggle = gallery.querySelector<HTMLButtonElement>('.gallery-toggle')!
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  let current = 0
+  let paused = reducedMotion.matches
+  let hovering = false
+  let reading = false
+  let lastChange = Date.now()
+  const updateButton = () => {
+    toggle.textContent = paused ? 'Play' : 'Pause'
+    toggle.setAttribute('aria-label', `${paused ? 'Play' : 'Pause'} tea gallery`)
+  }
+  const show = (index: number, manual = false) => {
+    current = (index + slides.length) % slides.length
+    slides.forEach((slide, i) => {
+      const active = i === current
+      slide.classList.toggle('is-current', active)
+      slide.inert = !active
+      if (active) slide.removeAttribute('aria-hidden')
+      else slide.setAttribute('aria-hidden', 'true')
+    })
+    gallery.querySelector('.current-number')!.textContent = String(current + 1)
+    if (manual) {
+      paused = true
+      updateButton()
+      gallery.querySelector('.gallery-announcement')!.textContent = slides[current].querySelector('.tea-name')!.textContent
+    }
+    lastChange = Date.now()
+  }
+  gallery.querySelector<HTMLElement>('.gallery-controls')!.hidden = false
+  updateButton()
+  gallery.querySelector('.gallery-previous')!.addEventListener('click', () => show(current - 1, true))
+  gallery.querySelector('.gallery-next')!.addEventListener('click', () => show(current + 1, true))
+  toggle.addEventListener('click', () => { paused = !paused; lastChange = Date.now(); updateButton() })
+  gallery.addEventListener('pointerenter', event => { hovering = event.pointerType === 'mouse' })
+  gallery.addEventListener('pointerleave', () => { hovering = false; lastChange = Date.now() })
+  gallery.querySelector('.gallery-slides')!.addEventListener('focusin', () => { reading = true })
+  gallery.querySelector('.gallery-slides')!.addEventListener('focusout', () => { reading = false; lastChange = Date.now() })
+  reducedMotion.addEventListener('change', () => { paused = reducedMotion.matches; lastChange = Date.now(); updateButton() })
+  document.addEventListener('visibilitychange', () => { lastChange = Date.now() })
+  window.setInterval(() => {
+    if (!paused && !hovering && !reading && !document.hidden && Date.now() - lastChange >= 6000) show(current + 1)
+  }, 250)
+</script>
+<style>
+  .tea-gallery { min-width:0; width:100%; padding:10px; background:var(--paper); color:var(--ink); transition:background-color 420ms ease,color 420ms ease; box-shadow:0 16px 36px #0b1c1933; }
+  .gallery-slides { display:grid; }
+  .tea-portrait { grid-area:1 / 1; display:block; text-decoration:none; opacity:0; visibility:hidden; transition:opacity .9s ease,visibility .9s; }
+  .tea-portrait.is-current { opacity:1; visibility:visible; }
+  .tea-portrait img { width:100%; aspect-ratio:1; height:auto; object-fit:cover; }
+  .portrait-caption { padding:18px 12px 12px; }
+  .tea-category { display:block; font-size:12px; color:var(--ink-soft); margin-bottom:8px; }
+  .tea-name { display:block; font-family:var(--font-display); font-size:25px; line-height:1.15; min-height:3.45em; text-wrap:balance; }
+  .tea-discover { display:flex; align-items:center; gap:10px; font-size:12px; margin-top:14px; text-decoration:underline; text-underline-offset:4px; }
+  svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+  .gallery-controls { display:flex; align-items:center; gap:2px; border-top:1px solid var(--line); transition:border-color 420ms ease; margin:6px 12px 0; padding-top:4px; }
+  .gallery-controls[hidden] { display:none; }
+  .gallery-controls button { display:grid; place-items:center; min-width:44px; min-height:44px; border:0; padding:8px; background:transparent; color:inherit; font:inherit; font-size:12px; cursor:pointer; }
+  .gallery-controls button:hover { background:var(--paper-2); }
+  .gallery-toggle { margin-left:auto; }
+  .gallery-count { font-size:12px; font-variant-numeric:tabular-nums; min-width:32px; text-align:center; }
+  .tea-gallery :focus-visible { outline:2px solid var(--seal); outline-offset:2px; }
+  @media(max-width:820px) {
+    .tea-gallery { padding:8px; }
+    .tea-portrait { display:grid; grid-template-columns:112px minmax(0,1fr); align-items:center; }
+    .portrait-caption { padding:4px 12px; }
+    .tea-category { font-size:11px; margin-bottom:5px; }
+    .tea-name { font-size:20px; min-height:0; }
+    .tea-discover { margin-top:8px; font-size:11px; }
+    .gallery-controls { margin-top:8px; padding-top:0; }
+  }
+  @media(prefers-reduced-motion:reduce) { .tea-portrait { transition:none; } }
+</style>

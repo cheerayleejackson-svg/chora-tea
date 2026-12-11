@@ -31,4 +31,4 @@ The site uses `/chora-tea/` as its base path. Update `site` and `base` in `astro
 
 This is a storefront demo. Checkout, accounts, and product availability retain their preview behavior; it does not process payments or submit real orders.
 
-Source imported from the Chora Tea preview release dated October 4, 2026. Existing photo attribution is preserved in `CREDITS.md`.
+Source initially imported from the Chora Tea preview release dated October 4, 2026. On November 8, 2026, website source and assets were synchronized with the working copy at `C:\Users\ray\SRC\EverLeaf\demos\orchard-in-glass`, including its uncommitted changes. This repository retains its own GitHub Pages configuration. Existing photo attribution is preserved in `CREDITS.md`.
